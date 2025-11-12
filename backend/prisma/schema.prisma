@@ -1,0 +1,405 @@
+// Propeller CRM Database Schema
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// User Management & Authentication
+// ============================================
+
+model User {
+  id                String   @id @default(uuid())
+  propellerUserId   String?  @unique @map("propeller_user_id")
+  email             String   @unique
+  username          String   @unique
+  passwordHash      String?  @map("password_hash")
+  firstName         String?  @map("first_name")
+  lastName          String?  @map("last_name")
+  role              String   @default("field_user") // super_admin, admin, manager, field_user, viewer
+  avatarUrl         String?  @map("avatar_url")
+  isActive          Boolean  @default(true) @map("is_active")
+  lastLogin         DateTime? @map("last_login")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  oauthTokens       OAuthToken[]
+  assignedCustomers Customer[]
+  assignedOpportunities Opportunity[]
+  assignedTasks     Task[]
+  assignedRoutes    Route[]
+  activities        Activity[]
+  notes             Note[]
+  attachments       Attachment[]
+  aiPermissions     UserAIPermission?
+  aiUsageLogs       AIUsageLog[]
+  aiGeneratedContent AIGeneratedContent[]
+
+  @@map("users")
+}
+
+model OAuthToken {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  accessToken  String   @map("access_token") @db.Text
+  refreshToken String?  @map("refresh_token") @db.Text
+  tokenType    String?  @map("token_type")
+  expiresAt    DateTime? @map("expires_at")
+  scope        String?  @db.Text
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_tokens")
+}
+
+// ============================================
+// CRM Core Entities
+// ============================================
+
+model Customer {
+  id                  String    @id @default(uuid())
+  propellerCustomerId String?   @unique @map("propeller_customer_id")
+  name                String
+  companyType         String?   @map("company_type")
+  industry            String?
+  email               String?
+  phone               String?
+  website             String?   @db.Text
+  addressLine1        String?   @map("address_line1")
+  addressLine2        String?   @map("address_line2")
+  city                String?
+  state               String?
+  postalCode          String?   @map("postal_code")
+  country             String?
+  latitude            Decimal?  @db.Decimal(10, 8)
+  longitude           Decimal?  @db.Decimal(11, 8)
+  status              String?
+  priority            String?
+  assignedUserId      String?   @map("assigned_user_id")
+  syncedAt            DateTime? @map("synced_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  assignedUser User?        @relation(fields: [assignedUserId], references: [id])
+  contacts     Contact[]
+  opportunities Opportunity[]
+  tasks        Task[]
+  routeStops   RouteStop[]
+  activities   Activity[]
+  notes        Note[]
+  attachments  Attachment[]
+
+  @@index([assignedUserId])
+  @@index([status])
+  @@index([latitude, longitude])
+  @@map("customers")
+}
+
+model Contact {
+  id                 String    @id @default(uuid())
+  propellerContactId String?   @unique @map("propeller_contact_id")
+  customerId         String    @map("customer_id")
+  firstName          String?   @map("first_name")
+  lastName           String?   @map("last_name")
+  email              String?
+  phone              String?
+  mobile             String?
+  position           String?
+  department         String?
+  isPrimary          Boolean   @default(false) @map("is_primary")
+  notes              String?   @db.Text
+  syncedAt           DateTime? @map("synced_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  customer   Customer    @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  activities Activity[]
+
+  @@index([customerId])
+  @@index([email])
+  @@map("contacts")
+}
+
+model Opportunity {
+  id                     String    @id @default(uuid())
+  propellerOpportunityId String?   @unique @map("propeller_opportunity_id")
+  customerId             String    @map("customer_id")
+  name                   String
+  description            String?   @db.Text
+  value                  Decimal?  @db.Decimal(15, 2)
+  currency               String    @default("GBP")
+  stage                  String?
+  probability            Int?
+  expectedCloseDate      DateTime? @map("expected_close_date") @db.Date
+  assignedUserId         String?   @map("assigned_user_id")
+  source                 String?
+  status                 String?
+  syncedAt               DateTime? @map("synced_at")
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  customer     Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  assignedUser User?        @relation(fields: [assignedUserId], references: [id])
+  tasks        Task[]
+  activities   Activity[]
+
+  @@index([customerId])
+  @@index([assignedUserId])
+  @@index([status])
+  @@map("opportunities")
+}
+
+model Task {
+  id                String    @id @default(uuid())
+  propellerTaskId   String?   @unique @map("propeller_task_id")
+  title             String
+  description       String?   @db.Text
+  taskType          String?   @map("task_type")
+  status            String?
+  priority          String?
+  dueDate           DateTime? @map("due_date")
+  completedAt       DateTime? @map("completed_at")
+  assignedUserId    String?   @map("assigned_user_id")
+  customerId        String?   @map("customer_id")
+  opportunityId     String?   @map("opportunity_id")
+  createdBy         String?   @map("created_by")
+  syncedAt          DateTime? @map("synced_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  assignedUser User?        @relation(fields: [assignedUserId], references: [id])
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id])
+
+  @@index([assignedUserId])
+  @@index([dueDate])
+  @@index([status])
+  @@map("tasks")
+}
+
+// ============================================
+// Route Management
+// ============================================
+
+model Route {
+  id                 String    @id @default(uuid())
+  propellerRouteId   String?   @unique @map("propeller_route_id")
+  name               String
+  description        String?   @db.Text
+  assignedUserId     String?   @map("assigned_user_id")
+  routeDate          DateTime? @map("route_date") @db.Date
+  startTime          String?   @map("start_time") @db.Time
+  endTime            String?   @map("end_time") @db.Time
+  startLocationLat   Decimal?  @map("start_location_lat") @db.Decimal(10, 8)
+  startLocationLng   Decimal?  @map("start_location_lng") @db.Decimal(11, 8)
+  endLocationLat     Decimal?  @map("end_location_lat") @db.Decimal(10, 8)
+  endLocationLng     Decimal?  @map("end_location_lng") @db.Decimal(11, 8)
+  status             String?
+  totalDistance      Decimal?  @map("total_distance") @db.Decimal(10, 2)
+  estimatedDuration  Int?      @map("estimated_duration")
+  actualDuration     Int?      @map("actual_duration")
+  syncedAt           DateTime? @map("synced_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  assignedUser User?       @relation(fields: [assignedUserId], references: [id])
+  stops        RouteStop[]
+
+  @@index([assignedUserId])
+  @@index([routeDate])
+  @@map("routes")
+}
+
+model RouteStop {
+  id                String    @id @default(uuid())
+  propellerStopId   String?   @unique @map("propeller_stop_id")
+  routeId           String    @map("route_id")
+  customerId        String    @map("customer_id")
+  sequenceOrder     Int       @map("sequence_order")
+  plannedArrival    DateTime? @map("planned_arrival")
+  actualArrival     DateTime? @map("actual_arrival")
+  plannedDeparture  DateTime? @map("planned_departure")
+  actualDeparture   DateTime? @map("actual_departure")
+  durationMinutes   Int?      @map("duration_minutes")
+  status            String?
+  notes             String?   @db.Text
+  latitude          Decimal?  @db.Decimal(10, 8)
+  longitude         Decimal?  @db.Decimal(11, 8)
+  syncedAt          DateTime? @map("synced_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  route    Route    @relation(fields: [routeId], references: [id], onDelete: Cascade)
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([routeId])
+  @@index([routeId, sequenceOrder])
+  @@map("route_stops")
+}
+
+// ============================================
+// Activities & Interactions
+// ============================================
+
+model Activity {
+  id                   String    @id @default(uuid())
+  propellerActivityId  String?   @unique @map("propeller_activity_id")
+  activityType         String    @map("activity_type")
+  subject              String?
+  description          String?   @db.Text
+  customerId           String?   @map("customer_id")
+  contactId            String?   @map("contact_id")
+  opportunityId        String?   @map("opportunity_id")
+  userId               String?   @map("user_id")
+  activityDate         DateTime? @map("activity_date")
+  durationMinutes      Int?      @map("duration_minutes")
+  outcome              String?
+  syncedAt             DateTime? @map("synced_at")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
+
+  customer     Customer?    @relation(fields: [customerId], references: [id])
+  contact      Contact?     @relation(fields: [contactId], references: [id])
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([customerId])
+  @@index([userId])
+  @@index([activityDate])
+  @@map("activities")
+}
+
+model Note {
+  id         String   @id @default(uuid())
+  content    String   @db.Text
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  createdBy  String   @map("created_by")
+  isPinned   Boolean  @default(false) @map("is_pinned")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [createdBy], references: [id])
+  customer Customer? @relation(fields: [entityId], references: [id])
+
+  @@map("notes")
+}
+
+model Attachment {
+  id         String   @id @default(uuid())
+  filename   String
+  filePath   String   @map("file_path") @db.Text
+  fileSize   Int?     @map("file_size")
+  mimeType   String?  @map("mime_type")
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  uploadedBy String   @map("uploaded_by")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user     User      @relation(fields: [uploadedBy], references: [id])
+  customer Customer? @relation(fields: [entityId], references: [id])
+
+  @@map("attachments")
+}
+
+// ============================================
+// AI Features (Phase 5)
+// ============================================
+
+model AIProvider {
+  id                  String   @id @default(uuid())
+  name                String   @unique // deepseek, gpt, gemini, qwen
+  apiKeyEncrypted     String   @map("api_key_encrypted") @db.Text
+  baseUrl             String?  @map("base_url")
+  defaultModel        String?  @map("default_model")
+  enabled             Boolean  @default(true)
+  rateLimitPerMinute  Int?     @map("rate_limit_per_minute") @default(60)
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_providers")
+}
+
+model UserAIPermission {
+  id                String   @id @default(uuid())
+  userId            String   @unique @map("user_id")
+  aiEnabled         Boolean  @default(false) @map("ai_enabled")
+  allowedProviders  Json     @default("[]") @map("allowed_providers") // ["deepseek", "gpt"]
+  allowedFeatures   Json     @default("{}") @map("allowed_features") // {"reportPolishing": true}
+  monthlyTokenLimit Int?     @map("monthly_token_limit")
+  monthlyCostLimit  Decimal? @map("monthly_cost_limit") @db.Decimal(10, 2)
+  grantedBy         String?  @map("granted_by")
+  grantedAt         DateTime @default(now()) @map("granted_at")
+  revokedAt         DateTime? @map("revoked_at")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_ai_permissions")
+}
+
+model AIUsageLog {
+  id               String    @id @default(uuid())
+  userId           String    @map("user_id")
+  provider         String
+  model            String?
+  feature          String? // report_polish, email_draft, etc.
+  promptTokens     Int?      @map("prompt_tokens")
+  completionTokens Int?      @map("completion_tokens")
+  totalTokens      Int?      @map("total_tokens")
+  cost             Decimal?  @db.Decimal(10, 4)
+  latencyMs        Int?      @map("latency_ms")
+  entityType       String?   @map("entity_type")
+  entityId         String?   @map("entity_id")
+  success          Boolean   @default(true)
+  errorMessage     String?   @map("error_message") @db.Text
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([createdAt])
+  @@index([provider])
+  @@map("ai_usage_logs")
+}
+
+model AIGeneratedContent {
+  id                String    @id @default(uuid())
+  userId            String    @map("user_id")
+  provider          String?
+  feature           String?
+  originalContent   String?   @map("original_content") @db.Text
+  generatedContent  String?   @map("generated_content") @db.Text
+  accepted          Boolean?
+  entityType        String?   @map("entity_type")
+  entityId          String?   @map("entity_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@map("ai_generated_content")
+}
+
+// ============================================
+// Sync Status Tracking
+// ============================================
+
+model SyncStatus {
+  id           String    @id @default(uuid())
+  entityType   String    @map("entity_type")
+  entityId     String    @map("entity_id")
+  lastSync     DateTime? @map("last_sync")
+  syncStatus   String?   @map("sync_status")
+  errorMessage String?   @map("error_message") @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@unique([entityType, entityId])
+  @@map("sync_status")
+}
