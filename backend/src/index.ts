@@ -10,6 +10,9 @@ import { rateLimiter } from './middleware/rateLimiter';
 // Import routes
 import authRoutes from './routes/auth.routes';
 import healthRoutes from './routes/health.routes';
+import customerRoutes from './routes/customer.routes';
+import contactRoutes from './routes/contact.routes';
+import syncRoutes from './routes/sync.routes';
 
 // Load environment variables
 dotenv.config();
@@ -52,16 +55,22 @@ app.use((req, res, next) => {
 
 app.use('/health', healthRoutes);
 app.use('/api/auth', authRoutes);
+app.use('/api/customers', customerRoutes);
+app.use('/api/contacts', contactRoutes);
+app.use('/api/sync', syncRoutes);
 
 // API documentation (TODO: Add Swagger in later phase)
 app.get('/api', (req, res) => {
   res.json({
     name: 'Propeller CRM API',
-    version: '0.1.0',
-    status: 'Phase 1 - Foundation',
+    version: '0.2.0',
+    status: 'Phase 2 - Core CRM Features',
     endpoints: {
       health: '/health',
       auth: '/api/auth',
+      customers: '/api/customers',
+      contacts: '/api/contacts',
+      sync: '/api/sync',
     },
   });
 });
