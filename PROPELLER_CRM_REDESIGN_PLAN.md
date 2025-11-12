@@ -7,6 +7,8 @@
 - Maintain full compatibility with existing Propeller API and database
 - Enhance existing CRM features with modern capabilities
 - Develop advanced route mapping and optimization features
+- **Integrate AI capabilities** for report polishing, data insights, and automation
+- Implement role-based AI access for field users and administrators
 - Build a scalable, maintainable architecture
 
 ### 1.2 Key Principles
@@ -35,15 +37,19 @@
 │  - CRM Service Layer                                        │
 │  - Route Optimization Engine                                │
 │  - Data Sync Service                                        │
+│  - AI Integration Service (Multi-Provider)                  │
 └───────────────────────┬─────────────────────────────────────┘
                         │
-        ┌───────────────┼───────────────┐
-        │               │               │
-        ▼               ▼               ▼
-┌──────────────┐ ┌────────────┐ ┌──────────────────┐
-│   Local DB   │ │ Propeller  │ │ Cache Layer      │
-│ (PostgreSQL) │ │   API      │ │ (Redis)          │
-└──────────────┘ └────────────┘ └──────────────────┘
+        ┌───────────────┼───────────────┬────────────────┐
+        │               │               │                │
+        ▼               ▼               ▼                ▼
+┌──────────────┐ ┌────────────┐ ┌──────────────┐ ┌─────────────┐
+│   Local DB   │ │ Propeller  │ │ Cache Layer  │ │ AI Providers│
+│ (PostgreSQL) │ │   API      │ │ (Redis)      │ │ - DeepSeek  │
+│              │ │            │ │              │ │ - GPT       │
+│              │ │            │ │              │ │ - Gemini    │
+│              │ │            │ │              │ │ - Qwen      │
+└──────────────┘ └────────────┘ └──────────────┘ └─────────────┘
 ```
 
 ### 2.2 Architecture Components
@@ -65,6 +71,7 @@
 - **Authentication**: JWT + OAuth 2.0 client
 - **Validation**: Zod
 - **API Documentation**: OpenAPI/Swagger
+- **AI Integration**: Multi-provider AI service (DeepSeek, GPT, Gemini, Qwen)
 
 #### Database Layer
 - **Primary Database**: PostgreSQL 15+
@@ -142,9 +149,17 @@
     "axios": "^1.6.0",
     "winston": "^3.11.0",
     "date-fns": "^3.0.0"
+  },
+  "ai": {
+    "openai": "^4.20.0",
+    "@google/generative-ai": "^0.2.0",
+    "anthropic": "^0.10.0",
+    "axios": "^1.6.0"
   }
 }
 ```
+
+**Note**: DeepSeek and Qwen typically use OpenAI-compatible APIs, so the `openai` SDK can be used with custom base URLs.
 
 ---
 
@@ -561,9 +576,710 @@ CREATE INDEX idx_activities_date ON activities(activity_date);
 
 ---
 
-## 7. Advanced Route Mapping Features
+## 7. AI Integration & Intelligent Automation
 
-### 7.1 Route Planning & Optimization
+### 7.1 Overview
+
+The CRM will integrate multiple AI providers to enhance productivity, automate tasks, and provide intelligent insights. Super admins can grant AI access to field users for specific features like report polishing.
+
+### 7.2 Supported AI Providers
+
+#### Multi-Provider Architecture
+```typescript
+interface AIProvider {
+  name: 'deepseek' | 'gpt' | 'gemini' | 'qwen';
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  enabled: boolean;
+}
+```
+
+#### Provider Details
+
+1. **DeepSeek**
+   - **Models**: deepseek-chat, deepseek-coder
+   - **API**: OpenAI-compatible REST API
+   - **Base URL**: https://api.deepseek.com/v1
+   - **Use Cases**: Code generation, technical analysis, cost-effective reasoning
+   - **Cost**: ~$0.14/$1.10 per 1M tokens (input/output)
+
+2. **GPT (OpenAI)**
+   - **Models**: gpt-4o, gpt-4-turbo, gpt-3.5-turbo
+   - **API**: OpenAI REST API
+   - **Base URL**: https://api.openai.com/v1
+   - **Use Cases**: Natural language processing, creative content, complex reasoning
+   - **Cost**: Varies by model ($2.50-$15 per 1M tokens)
+
+3. **Gemini (Google)**
+   - **Models**: gemini-2.0-flash-exp, gemini-1.5-pro, gemini-1.5-flash
+   - **API**: Google Generative AI API
+   - **Base URL**: https://generativelanguage.googleapis.com/v1
+   - **Use Cases**: Multimodal analysis, fast responses, long context
+   - **Cost**: Free tier available, then $0.15-$7 per 1M tokens
+
+4. **Qwen (Alibaba)**
+   - **Models**: qwen-turbo, qwen-plus, qwen-max
+   - **API**: OpenAI-compatible or Dashscope API
+   - **Base URL**: https://dashscope.aliyuncs.com/compatible-mode/v1
+   - **Use Cases**: Multilingual support, Chinese language excellence
+   - **Cost**: Competitive pricing, varies by region
+
+### 7.3 AI Features & Use Cases
+
+#### 7.3.1 Report Polishing (Field Users + Admins)
+**Access Control**: Can be enabled by super admins for field users
+
+**Capabilities**:
+- **Grammar & Style Correction**: Fix typos, improve readability
+- **Professional Tone**: Rewrite casual notes in professional language
+- **Summarization**: Condense long reports into executive summaries
+- **Expansion**: Add detail and context to brief notes
+- **Translation**: Multi-language support for international teams
+
+**Implementation**:
+```typescript
+// Report polishing endpoint
+POST /api/ai/polish-report
+{
+  "reportId": "uuid",
+  "content": "original report text",
+  "action": "correct" | "summarize" | "expand" | "translate",
+  "provider": "deepseek" | "gpt" | "gemini" | "qwen",
+  "targetLanguage": "en" | "es" | "fr" | "zh" // for translation
+}
+
+Response:
+{
+  "polishedContent": "improved text",
+  "provider": "gpt",
+  "model": "gpt-4o",
+  "tokensUsed": 450,
+  "cost": 0.0023
+}
+```
+
+**UI/UX**:
+- AI polish button in report editor
+- Side-by-side comparison (original vs polished)
+- Accept/reject changes
+- Provider selection dropdown (if user has access to multiple)
+
+#### 7.3.2 Smart Data Insights (Admin Only)
+**Access Control**: Admin role required
+
+**Capabilities**:
+- **Sales Forecasting**: Predict revenue based on pipeline data
+- **Customer Segmentation**: AI-driven customer grouping
+- **Churn Prediction**: Identify at-risk customers
+- **Opportunity Scoring**: AI-based lead scoring
+- **Sentiment Analysis**: Analyze customer communication tone
+- **Anomaly Detection**: Flag unusual patterns in data
+
+**Implementation**:
+```typescript
+// Data insights endpoint
+POST /api/ai/insights
+{
+  "type": "forecast" | "segment" | "churn" | "score" | "sentiment",
+  "entityType": "customer" | "opportunity" | "activity",
+  "entityId": "uuid",
+  "timeframe": "30d" | "90d" | "1y",
+  "provider": "gpt"
+}
+```
+
+#### 7.3.3 Intelligent Email Drafting (Field Users + Admins)
+**Access Control**: Enabled by super admin
+
+**Capabilities**:
+- **Email Generation**: Draft emails based on context
+- **Response Suggestions**: Quick replies to customer emails
+- **Follow-up Reminders**: AI suggests follow-up content
+- **Tone Adjustment**: Formal, casual, persuasive styles
+
+**Implementation**:
+```typescript
+POST /api/ai/draft-email
+{
+  "context": {
+    "customerId": "uuid",
+    "previousEmails": [],
+    "purpose": "follow-up" | "proposal" | "meeting-request"
+  },
+  "tone": "formal" | "casual" | "persuasive",
+  "provider": "gpt"
+}
+```
+
+#### 7.3.4 Meeting Notes Summarization (Field Users + Admins)
+**Access Control**: Enabled by super admin
+
+**Capabilities**:
+- **Transcript to Summary**: Convert meeting notes to structured summaries
+- **Action Item Extraction**: Automatically identify tasks
+- **Key Points Highlighting**: Extract main discussion points
+- **Next Steps Generation**: Suggest follow-up actions
+
+**Implementation**:
+```typescript
+POST /api/ai/summarize-meeting
+{
+  "notes": "long meeting transcript...",
+  "extractActionItems": true,
+  "provider": "deepseek"
+}
+
+Response:
+{
+  "summary": "Executive summary...",
+  "keyPoints": ["point 1", "point 2"],
+  "actionItems": [
+    { "task": "Follow up with client", "assignee": "John", "dueDate": "2025-11-15" }
+  ],
+  "nextSteps": ["Schedule demo", "Send proposal"]
+}
+```
+
+#### 7.3.5 Customer Communication Assistant (Admin Only)
+**Access Control**: Admin role required
+
+**Capabilities**:
+- **Conversation Analysis**: Analyze customer interactions
+- **Response Quality Scoring**: Evaluate rep responses
+- **Best Practice Suggestions**: Recommend improvements
+- **Objection Handling**: Suggest responses to common objections
+
+#### 7.3.6 Route Optimization Enhancement (Admin Only)
+**Access Control**: Admin role required
+
+**Capabilities**:
+- **Predictive Visit Duration**: AI estimates based on historical data
+- **Best Visit Time Suggestions**: Analyze customer preferences
+- **Route Commentary**: Natural language route descriptions
+- **Alternative Route Reasoning**: Explain why alternative routes suggested
+
+### 7.4 Role-Based AI Access Control
+
+#### User Roles & Permissions
+
+```typescript
+enum UserRole {
+  SUPER_ADMIN = 'super_admin',
+  ADMIN = 'admin',
+  MANAGER = 'manager',
+  FIELD_USER = 'field_user',
+  VIEWER = 'viewer'
+}
+
+interface AIPermissions {
+  userId: string;
+  role: UserRole;
+  aiAccess: {
+    enabled: boolean;
+    providers: Array<'deepseek' | 'gpt' | 'gemini' | 'qwen'>;
+    features: {
+      reportPolishing: boolean;
+      emailDrafting: boolean;
+      meetingNotes: boolean;
+      dataInsights: boolean;
+      customerAnalysis: boolean;
+      routeOptimization: boolean;
+    };
+    monthlyTokenLimit?: number;
+    costLimit?: number; // USD per month
+  };
+}
+```
+
+#### Permission Matrix
+
+| Feature | Super Admin | Admin | Manager | Field User* | Viewer |
+|---------|------------|-------|---------|-------------|--------|
+| Report Polishing | ✅ | ✅ | ✅ | 🔓 | ❌ |
+| Email Drafting | ✅ | ✅ | ✅ | 🔓 | ❌ |
+| Meeting Summarization | ✅ | ✅ | ✅ | 🔓 | ❌ |
+| Data Insights | ✅ | ✅ | 🔓 | ❌ | ❌ |
+| Customer Analysis | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Route AI Enhancement | ✅ | ✅ | ❌ | ❌ | ❌ |
+| Manage AI Access | ✅ | ❌ | ❌ | ❌ | ❌ |
+| View AI Usage Stats | ✅ | ✅ | ✅ | 🔓 | ❌ |
+
+**Legend**:
+- ✅ = Always allowed
+- ❌ = Not allowed
+- 🔓 = Can be enabled by Super Admin
+
+#### Super Admin Controls
+
+**AI Access Management Interface**:
+```typescript
+// Super admin can grant/revoke AI access
+POST /api/admin/users/:userId/ai-access
+{
+  "enabled": true,
+  "providers": ["deepseek", "gpt"],
+  "features": {
+    "reportPolishing": true,
+    "emailDrafting": true,
+    "meetingNotes": true,
+    "dataInsights": false
+  },
+  "limits": {
+    "monthlyTokens": 100000,
+    "monthlyCost": 10.00
+  }
+}
+```
+
+**UI Components**:
+1. **User Management Page**:
+   - Toggle AI access per user
+   - Select which providers they can use
+   - Enable/disable specific features
+   - Set usage limits
+
+2. **AI Usage Dashboard**:
+   - Total API calls per provider
+   - Cost breakdown by user
+   - Most used features
+   - Token consumption trends
+
+### 7.5 Technical Implementation
+
+#### 7.5.1 AI Service Architecture
+
+```typescript
+// backend/src/services/ai/ai-provider.service.ts
+
+interface AIRequest {
+  prompt: string;
+  systemPrompt?: string;
+  maxTokens?: number;
+  temperature?: number;
+  userId: string;
+}
+
+interface AIResponse {
+  content: string;
+  provider: string;
+  model: string;
+  tokensUsed: number;
+  cost: number;
+  latency: number;
+}
+
+class AIProviderService {
+  private providers: Map<string, AIProvider>;
+
+  async generate(request: AIRequest, provider: string): Promise<AIResponse> {
+    // 1. Check user permissions
+    await this.checkPermissions(request.userId, provider);
+
+    // 2. Check usage limits
+    await this.checkUsageLimits(request.userId);
+
+    // 3. Call AI provider
+    const response = await this.callProvider(provider, request);
+
+    // 4. Log usage
+    await this.logUsage(request.userId, provider, response);
+
+    // 5. Return response
+    return response;
+  }
+
+  private async callProvider(provider: string, request: AIRequest) {
+    switch(provider) {
+      case 'deepseek':
+        return this.callDeepSeek(request);
+      case 'gpt':
+        return this.callOpenAI(request);
+      case 'gemini':
+        return this.callGemini(request);
+      case 'qwen':
+        return this.callQwen(request);
+      default:
+        throw new Error(`Unknown provider: ${provider}`);
+    }
+  }
+
+  private async callDeepSeek(request: AIRequest) {
+    const openai = new OpenAI({
+      apiKey: process.env.DEEPSEEK_API_KEY,
+      baseURL: 'https://api.deepseek.com/v1'
+    });
+
+    const completion = await openai.chat.completions.create({
+      model: 'deepseek-chat',
+      messages: [
+        { role: 'system', content: request.systemPrompt || '' },
+        { role: 'user', content: request.prompt }
+      ],
+      max_tokens: request.maxTokens || 1000,
+      temperature: request.temperature || 0.7
+    });
+
+    return {
+      content: completion.choices[0].message.content,
+      provider: 'deepseek',
+      model: 'deepseek-chat',
+      tokensUsed: completion.usage.total_tokens,
+      cost: this.calculateCost('deepseek', completion.usage),
+      latency: 0 // measure actual latency
+    };
+  }
+
+  private async callOpenAI(request: AIRequest) {
+    // Similar implementation for OpenAI
+  }
+
+  private async callGemini(request: AIRequest) {
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
+
+    const result = await model.generateContent(request.prompt);
+    const response = result.response;
+
+    return {
+      content: response.text(),
+      provider: 'gemini',
+      model: 'gemini-2.0-flash-exp',
+      tokensUsed: response.usageMetadata?.totalTokenCount || 0,
+      cost: this.calculateCost('gemini', response.usageMetadata),
+      latency: 0
+    };
+  }
+
+  private async callQwen(request: AIRequest) {
+    // Qwen with OpenAI-compatible API
+    const openai = new OpenAI({
+      apiKey: process.env.QWEN_API_KEY,
+      baseURL: 'https://dashscope.aliyuncs.com/compatible-mode/v1'
+    });
+
+    // Similar to DeepSeek implementation
+  }
+}
+```
+
+#### 7.5.2 Prompt Engineering
+
+**Report Polishing Prompt Template**:
+```typescript
+const REPORT_POLISH_PROMPT = `
+You are a professional business writing assistant. Your task is to improve the following report.
+
+Action: {{action}} (correct/summarize/expand)
+Original Report:
+---
+{{content}}
+---
+
+Instructions:
+- Maintain factual accuracy
+- Keep the core message intact
+- Improve clarity and readability
+- Use professional business language
+- ${action === 'summarize' ? 'Create a concise executive summary' : ''}
+- ${action === 'expand' ? 'Add relevant context and details' : ''}
+- ${action === 'correct' ? 'Fix grammar, spelling, and style issues' : ''}
+
+Improved Report:
+`;
+```
+
+**Meeting Summarization Prompt Template**:
+```typescript
+const MEETING_SUMMARY_PROMPT = `
+Analyze the following meeting notes and provide a structured summary.
+
+Meeting Notes:
+---
+{{notes}}
+---
+
+Please provide:
+1. Executive Summary (2-3 sentences)
+2. Key Discussion Points (bullet list)
+3. Decisions Made (bullet list)
+4. Action Items (with suggested assignees if mentioned)
+5. Next Steps
+
+Format the response as JSON:
+{
+  "summary": "...",
+  "keyPoints": [],
+  "decisions": [],
+  "actionItems": [{ "task": "", "assignee": "", "priority": "high|medium|low" }],
+  "nextSteps": []
+}
+`;
+```
+
+### 7.6 Database Schema for AI Features
+
+```sql
+-- AI Provider Configuration (Admin only)
+CREATE TABLE ai_providers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name VARCHAR(50) NOT NULL UNIQUE, -- deepseek, gpt, gemini, qwen
+    api_key_encrypted TEXT NOT NULL,
+    base_url VARCHAR(255),
+    default_model VARCHAR(100),
+    enabled BOOLEAN DEFAULT true,
+    rate_limit_per_minute INTEGER DEFAULT 60,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+);
+
+-- User AI Permissions
+CREATE TABLE user_ai_permissions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    ai_enabled BOOLEAN DEFAULT false,
+    allowed_providers JSONB DEFAULT '[]', -- ["deepseek", "gpt"]
+    allowed_features JSONB DEFAULT '{}', -- {"reportPolishing": true, ...}
+    monthly_token_limit INTEGER,
+    monthly_cost_limit DECIMAL(10, 2),
+    granted_by UUID REFERENCES users(id),
+    granted_at TIMESTAMP DEFAULT NOW(),
+    revoked_at TIMESTAMP,
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW(),
+    UNIQUE(user_id)
+);
+
+-- AI Usage Logs
+CREATE TABLE ai_usage_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id),
+    provider VARCHAR(50) NOT NULL,
+    model VARCHAR(100),
+    feature VARCHAR(100), -- report_polish, email_draft, etc.
+    prompt_tokens INTEGER,
+    completion_tokens INTEGER,
+    total_tokens INTEGER,
+    cost DECIMAL(10, 4),
+    latency_ms INTEGER,
+    entity_type VARCHAR(50), -- report, email, meeting, etc.
+    entity_id UUID,
+    success BOOLEAN DEFAULT true,
+    error_message TEXT,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- AI Generated Content (for audit trail)
+CREATE TABLE ai_generated_content (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID REFERENCES users(id),
+    provider VARCHAR(50),
+    feature VARCHAR(100),
+    original_content TEXT,
+    generated_content TEXT,
+    accepted BOOLEAN, -- user accepted or rejected
+    entity_type VARCHAR(50),
+    entity_id UUID,
+    created_at TIMESTAMP DEFAULT NOW()
+);
+
+-- Indexes for performance
+CREATE INDEX idx_ai_usage_logs_user ON ai_usage_logs(user_id);
+CREATE INDEX idx_ai_usage_logs_created ON ai_usage_logs(created_at);
+CREATE INDEX idx_ai_usage_logs_provider ON ai_usage_logs(provider);
+CREATE INDEX idx_user_ai_permissions_user ON user_ai_permissions(user_id);
+```
+
+### 7.7 Cost Management & Monitoring
+
+#### Cost Tracking
+```typescript
+// Real-time cost calculation
+interface CostCalculator {
+  calculateCost(provider: string, usage: TokenUsage): number;
+  getUserMonthlyCost(userId: string): Promise<number>;
+  getOrganizationMonthlyCost(): Promise<number>;
+  predictMonthlyCost(currentUsage: number, daysElapsed: number): number;
+}
+
+// Cost per provider (example rates)
+const COST_PER_1M_TOKENS = {
+  deepseek: { input: 0.14, output: 1.10 },
+  'gpt-4o': { input: 2.50, output: 10.00 },
+  'gpt-3.5-turbo': { input: 0.50, output: 1.50 },
+  'gemini-flash': { input: 0.15, output: 0.60 },
+  qwen: { input: 0.20, output: 0.80 }
+};
+```
+
+#### Usage Alerts
+```typescript
+// Alert super admins when thresholds reached
+interface UsageAlert {
+  type: 'user_limit' | 'org_limit' | 'cost_spike';
+  userId?: string;
+  currentUsage: number;
+  limit: number;
+  percentage: number;
+}
+
+// Send alert when user reaches 80% of limit
+// Send alert when org reaches 90% of budget
+```
+
+### 7.8 UI/UX for AI Features
+
+#### AI Polish Button Component
+```typescript
+// Example React component
+interface AIPolishButtonProps {
+  content: string;
+  onPolished: (polishedContent: string) => void;
+  feature: 'report' | 'email' | 'note';
+}
+
+const AIPolishButton: React.FC<AIPolishButtonProps> = ({ content, onPolished, feature }) => {
+  const [loading, setLoading] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
+  const { user } = useAuth();
+
+  // Check if user has AI access
+  const hasAIAccess = user.aiPermissions?.features?.reportPolishing;
+
+  if (!hasAIAccess) return null;
+
+  const handlePolish = async (action: 'correct' | 'summarize' | 'expand') => {
+    setLoading(true);
+    const result = await api.post('/api/ai/polish-report', {
+      content,
+      action,
+      provider: user.preferredAIProvider || 'deepseek'
+    });
+    setShowDiff(true);
+    onPolished(result.polishedContent);
+    setLoading(false);
+  };
+
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" disabled={loading}>
+          <Sparkles className="mr-2 h-4 w-4" />
+          {loading ? 'Processing...' : 'AI Polish'}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuItem onClick={() => handlePolish('correct')}>
+          Fix Grammar & Style
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handlePolish('summarize')}>
+          Summarize
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => handlePolish('expand')}>
+          Expand Details
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+};
+```
+
+#### Super Admin AI Management Interface
+```
+┌─────────────────────────────────────────────────────────┐
+│  AI Access Management                                    │
+├─────────────────────────────────────────────────────────┤
+│                                                          │
+│  User: John Doe (Field User)                           │
+│                                                          │
+│  ☑ Enable AI Access                                    │
+│                                                          │
+│  Allowed Providers:                                     │
+│  ☑ DeepSeek (Cost-effective)                           │
+│  ☑ GPT-3.5 Turbo                                       │
+│  ☐ GPT-4 (Premium)                                     │
+│  ☐ Gemini                                              │
+│  ☐ Qwen                                                │
+│                                                          │
+│  Allowed Features:                                      │
+│  ☑ Report Polishing                                    │
+│  ☑ Email Drafting                                      │
+│  ☑ Meeting Summarization                               │
+│  ☐ Data Insights (Admin only)                         │
+│                                                          │
+│  Usage Limits:                                          │
+│  Monthly Tokens: [100,000] tokens                      │
+│  Monthly Cost:   [$10.00] USD                          │
+│                                                          │
+│  Current Usage This Month:                             │
+│  Tokens Used: 24,500 / 100,000 (25%)                  │
+│  Cost: $2.34 / $10.00 (23%)                           │
+│                                                          │
+│  [Save Changes]  [View Usage History]                  │
+└─────────────────────────────────────────────────────────┘
+```
+
+### 7.9 Security & Privacy Considerations
+
+#### Data Privacy
+- **No Training**: Opt-out of model training (use OpenAI's no-training tier)
+- **Data Retention**: AI provider doesn't store requests (zero retention)
+- **PII Filtering**: Strip sensitive data before sending to AI
+- **Encryption**: All API calls over HTTPS/TLS
+- **Audit Trail**: Log all AI interactions
+
+#### Content Filtering
+```typescript
+// Before sending to AI, filter sensitive data
+interface ContentFilter {
+  removePII(content: string): string;
+  redactSensitiveInfo(content: string): string;
+  checkContentPolicy(content: string): boolean;
+}
+
+// Example filters
+- Remove credit card numbers
+- Redact SSN/Tax IDs
+- Mask email addresses (optional)
+- Remove internal system IDs
+```
+
+#### Rate Limiting
+```typescript
+// Prevent abuse
+const AI_RATE_LIMITS = {
+  field_user: {
+    requests_per_hour: 20,
+    requests_per_day: 100
+  },
+  admin: {
+    requests_per_hour: 100,
+    requests_per_day: 500
+  },
+  super_admin: {
+    requests_per_hour: 200,
+    requests_per_day: 1000
+  }
+};
+```
+
+### 7.10 Future AI Enhancements
+
+**Planned Features**:
+1. **Voice to Text**: Meeting transcription with AI summarization
+2. **Image Analysis**: OCR and analysis of business cards, documents
+3. **Predictive Routing**: AI suggests optimal routes based on ML
+4. **Chatbot Assistant**: Conversational AI for CRM queries
+5. **Automated Reporting**: AI generates reports automatically
+6. **Smart Recommendations**: Next best action suggestions
+7. **Customer Intent Detection**: Analyze customer signals
+8. **Competitive Intelligence**: AI-powered market analysis
+
+---
+
+## 8. Advanced Route Mapping Features
+
+### 8.1 Route Planning & Optimization
 
 #### Core Features
 1. **Multi-Stop Route Planning**
@@ -689,9 +1405,9 @@ interface RouteOptimizationParams {
 
 ---
 
-## 8. UI/UX Design Principles
+## 9. UI/UX Design Principles
 
-### 8.1 Design Philosophy
+### 9.1 Design Philosophy
 - **Modern & Clean**: Minimalist design, ample whitespace
 - **Intuitive Navigation**: Clear information hierarchy
 - **Responsive**: Mobile-first approach
@@ -776,7 +1492,7 @@ interface RouteOptimizationParams {
 
 ---
 
-## 9. Development Phases
+## 10. Development Phases
 
 ### Phase 1: Foundation (Weeks 1-3)
 **Deliverables:**
@@ -847,13 +1563,16 @@ interface RouteOptimizationParams {
 6. Add GPS tracking (mobile PWA)
 7. Implement check-in/check-out functionality
 
-### Phase 5: Advanced Features (Weeks 13-15)
+### Phase 5: Advanced Features & AI Integration (Weeks 13-16)
 **Deliverables:**
 - ✅ Advanced reporting and analytics
 - ✅ Territory management
 - ✅ Team collaboration features
 - ✅ Route analytics
 - ✅ Notifications system
+- ✅ **AI Integration (Multi-Provider)**
+- ✅ **Role-based AI access control**
+- ✅ **AI report polishing for field users**
 
 **Tasks:**
 1. Build custom report builder
@@ -863,8 +1582,13 @@ interface RouteOptimizationParams {
 5. Add scheduled report delivery
 6. Create team calendar view
 7. Implement real-time updates (WebSocket/SSE)
+8. **Integrate AI providers (DeepSeek, GPT, Gemini, Qwen)**
+9. **Build AI service layer with permission checking**
+10. **Implement report polishing feature**
+11. **Create super admin AI management interface**
+12. **Add AI usage tracking and cost monitoring**
 
-### Phase 6: Polish & Optimization (Weeks 16-18)
+### Phase 6: Polish & Optimization (Weeks 17-19)
 **Deliverables:**
 - ✅ Performance optimization
 - ✅ Mobile responsiveness
@@ -885,7 +1609,7 @@ interface RouteOptimizationParams {
 
 ---
 
-## 10. Security Considerations
+## 11. Security Considerations
 
 ### 10.1 Authentication & Authorization
 - **OAuth 2.0**: Secure token-based auth with Propeller API
@@ -929,7 +1653,7 @@ interface RouteOptimizationParams {
 
 ---
 
-## 11. Testing Strategy
+## 12. Testing Strategy
 
 ### 11.1 Testing Pyramid
 
@@ -977,7 +1701,7 @@ interface RouteOptimizationParams {
 
 ---
 
-## 12. Performance Optimization
+## 13. Performance Optimization
 
 ### 12.1 Frontend Optimization
 - **Code Splitting**: Next.js automatic code splitting
@@ -1026,7 +1750,7 @@ interface RouteOptimizationParams {
 
 ---
 
-## 13. Deployment Strategy
+## 14. Deployment Strategy
 
 ### 13.1 Environment Setup
 
@@ -1127,7 +1851,7 @@ jobs:
 
 ---
 
-## 14. Documentation Plan
+## 15. Documentation Plan
 
 ### 14.1 Technical Documentation
 1. **Architecture Documentation**
@@ -1175,7 +1899,7 @@ jobs:
 
 ---
 
-## 15. Migration from Propeller CRM
+## 16. Migration from Propeller CRM
 
 ### 15.1 Data Migration Strategy
 
@@ -1239,7 +1963,7 @@ jobs:
 
 ---
 
-## 16. Project Structure
+## 17. Project Structure
 
 ### 16.1 Monorepo Structure
 ```
@@ -1350,7 +2074,7 @@ propeller-crm-redesign/
 
 ---
 
-## 17. Risk Assessment & Mitigation
+## 18. Risk Assessment & Mitigation
 
 ### 17.1 Technical Risks
 
@@ -1381,7 +2105,7 @@ propeller-crm-redesign/
 
 ---
 
-## 18. Success Metrics
+## 19. Success Metrics
 
 ### 18.1 Technical KPIs
 - **Performance**:
@@ -1426,7 +2150,7 @@ propeller-crm-redesign/
 
 ---
 
-## 19. Next Steps
+## 20. Next Steps
 
 ### Immediate Actions (Week 1)
 1. **Stakeholder Approval**: Review and approve this plan
@@ -1463,16 +2187,16 @@ propeller-crm-redesign/
 
 ---
 
-## 20. Budget & Timeline Summary
+## 21. Budget & Timeline Summary
 
 ### Timeline Overview
 - **Phase 1 (Foundation)**: 3 weeks
 - **Phase 2 (Core CRM)**: 3 weeks
 - **Phase 3 (Extended CRM)**: 3 weeks
 - **Phase 4 (Route Mapping)**: 3 weeks
-- **Phase 5 (Advanced Features)**: 3 weeks
+- **Phase 5 (Advanced Features & AI Integration)**: 4 weeks
 - **Phase 6 (Polish & Deployment)**: 3 weeks
-- **Total**: ~18 weeks (4.5 months)
+- **Total**: ~19 weeks (4.75 months)
 
 ### Team Requirements
 - **Frontend Developer**: 1 full-time
@@ -1497,6 +2221,34 @@ propeller-crm-redesign/
 - **Email Service** (SendGrid): $0-20/month
 - **SMS Notifications** (Twilio): Variable
 
+### AI Services Costs (Variable, Usage-Based)
+**Cost depends on usage patterns. Estimates below assume moderate usage:**
+
+- **DeepSeek API**: $20-100/month
+  - Most cost-effective option (~$0.14-$1.10 per 1M tokens)
+  - Recommended for field users with report polishing
+
+- **GPT (OpenAI)**: $50-300/month
+  - GPT-3.5 Turbo: $10-50/month (field users)
+  - GPT-4: $100-500/month (admin insights only)
+
+- **Gemini (Google)**: $0-100/month
+  - Free tier available for low usage
+  - Flash models very cost-effective ($0.15-$0.60 per 1M tokens)
+
+- **Qwen (Alibaba)**: $20-80/month
+  - Similar pricing to DeepSeek
+  - Good for multilingual support
+
+**Total AI Costs Estimate**: $50-300/month (varies by team size and usage)
+
+**Cost Control Strategies**:
+- Set per-user monthly token limits
+- Use DeepSeek/Gemini Flash for field users (most cost-effective)
+- Reserve GPT-4 for admin-only advanced insights
+- Monitor usage dashboard and adjust limits
+- Expected cost per field user: $5-15/month with limits
+
 ---
 
 ## Conclusion
@@ -1507,6 +2259,9 @@ This plan provides a comprehensive roadmap for building a modern, enhanced versi
 - ✅ Maintains full integration with existing Propeller system
 - ✅ Modern, responsive UI with better UX
 - ✅ Advanced route mapping and optimization
+- ✅ **Multi-provider AI integration (DeepSeek, GPT, Gemini, Qwen)**
+- ✅ **Role-based AI access control for field users**
+- ✅ **AI-powered report polishing and automation**
 - ✅ Enhanced reporting and analytics
 - ✅ Scalable architecture
 - ✅ Comprehensive security measures
@@ -1515,6 +2270,15 @@ This plan provides a comprehensive roadmap for building a modern, enhanced versi
 
 ---
 
-**Document Version**: 1.0
-**Last Updated**: 2025-11-11
+**Document Version**: 2.0
+**Last Updated**: 2025-11-12
 **Status**: Draft - Awaiting Approval
+
+**Version 2.0 Updates**:
+- Added comprehensive AI integration section (Section 7)
+- Integrated DeepSeek, GPT, Gemini, and Qwen AI providers
+- Implemented role-based AI access control for field users
+- Added AI-powered report polishing capabilities
+- Included AI cost estimates and usage monitoring
+- Extended Phase 5 to include AI integration (4 weeks)
+- Updated total timeline to 19 weeks
