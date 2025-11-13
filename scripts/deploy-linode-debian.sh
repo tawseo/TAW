@@ -133,8 +133,12 @@ sudo chown -R $USER:$USER propeller-crm
 cd propeller-crm
 
 # Clone your repository
-read -p "Enter Git repository URL: " REPO_URL
-git clone $REPO_URL .
+read -p "Enter Git repository URL (e.g., https://github.com/tawseo/TAW.git): " REPO_URL
+read -p "Enter branch name (press Enter for 'main'): " BRANCH_NAME
+BRANCH_NAME=${BRANCH_NAME:-main}
+
+echo "Cloning from $REPO_URL (branch: $BRANCH_NAME)..."
+git clone -b $BRANCH_NAME $REPO_URL .
 
 echo ""
 echo "Step 8: Creating Environment File"
